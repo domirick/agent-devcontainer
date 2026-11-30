@@ -1,0 +1,41 @@
+{
+  "$schema": "https://aka.ms/devcontainer/v2/devcontainer.schema.json",
+  "name": "Claude Code Sandbox",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "args": {
+      "AGENT_CLI": "claude"
+    }
+  },
+  "workspaceFolder": "/workspace",
+  "remoteUser": "node",
+  "runArgs": [
+    "--cap-add=NET_ADMIN",
+    "--security-opt=no-new-privileges:true"
+  ],
+  "containerEnv": {
+    "ENABLE_FIREWALL": "true",
+    "AGENT_CLI": "claude",
+    "ADDITIONAL_ALLOWED_DOMAINS": "${localEnv:ADDITIONAL_ALLOWED_DOMAINS:}",
+    "ANTHROPIC_API_KEY": "${localEnv:ANTHROPIC_API_KEY:}"
+  },
+  "mounts": [
+    "source=agent-commandhistory,target=/commandhistory,type=volume",
+    "source=claude-config,target=/home/node/.config,type=volume"
+  ],
+  "postCreateCommand": "/usr/local/bin/post-create.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "remote.autoForwardPorts": false
+      },
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "eamodio.gitlens"
+      ]
+    }
+  }
+}

@@ -1,0 +1,98 @@
+services:
+  agent-sandbox:
+    build:
+      context: .devcontainer
+      dockerfile: Dockerfile
+      args:
+        AGENT_CLI: ${AGENT_CLI:-gemini}
+    image: agent-sandbox:${AGENT_CLI:-gemini}
+    container_name: agent-sandbox-${AGENT_CLI:-gemini}
+    hostname: agent-sandbox
+    
+    # Advanced Hardening (Optional): Google gVisor application kernel sandbox
+    # Uncomment if runsc is installed on host:
+    # runtime: runsc
+    
+    # Container starts as root ONLY long enough for entrypoint.sh to initialize
+    # iptables/dnsmasq, permanently drop all capabilities via setpriv, and exec as 'node'.
+    # Always attach interactive shells with: docker compose exec -u node agent-sandbox bash
+    init: true
+    
+    # Workspace & persistent storage
+    volumes:
+      # Mount target project directory into /workspace (configurable via PROJECT_DIR in .env)
+      - ${PROJECT_DIR:-..}:/workspace:cached
+      
+      # Persistent command history across rebuilds
+      - agent-commandhistory:/commandhistory
+      
+      # Isolated CLI configs and token storage
+      - agent-config:/home/node/.config
+      
+      # NPM package cache
+      - agent-npm-cache:/home/node/.npm
+    
+    # (Optional) Forward ports for testing webapps without VSCode Dev Containers
+    #ports:
+    #  - "8080:8080"
+
+    environment:
+      - AGENT_CLI=${AGENT_CLI:-gemini}
+      - ENABLE_FIREWALL=${ENABLE_FIREWALL:-true}
+      - ADDITIONAL_ALLOWED_DOMAINS=${ADDITIONAL_ALLOWED_DOMAINS:-}
+      
+      # Provider API credentials (injected from .env)
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      
+      # Terminal configuration
+      - TERM=xterm-256color
+      - COLORTERM=truecolor
+      - LANG=en_US.UTF-8
+      - LC_ALL=en_US.UTF-8
+    
+    # Drop all Linux capabilities by default; add only the minimal set required
+    # for firewall init (all caps are permanently dropped by setpriv before execing 'node')
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_BIND_SERVICE
+      - SETUID
+      - SETGID
+      - SETPCAP
+    
+    # Prevent privilege escalation inside the container
+    security_opt:
+      - no-new-privileges:true
+    
+    stdin_open: true
+    tty: true
+    restart: "no"
+
+    # Resource constraints
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          pids: 256
+        reservations:
+          memory: 512M
+
+    networks:
+      - sandbox-net
+
+volumes:
+  agent-commandhistory:
+    name: agent-devcontainer-commandhistory
+  agent-config:
+    name: agent-devcontainer-config
+  agent-npm-cache:
+    name: agent-devcontainer-npm-cache
+
+networks:
+  sandbox-net:
+    name: agent-sandbox-isolated-net
+    driver: bridge

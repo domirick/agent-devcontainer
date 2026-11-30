@@ -1,0 +1,41 @@
+{
+  "$schema": "https://aka.ms/devcontainer/v2/devcontainer.schema.json",
+  "name": "GitHub Copilot CLI Sandbox",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "args": {
+      "AGENT_CLI": "copilot"
+    }
+  },
+  "workspaceFolder": "/workspace",
+  "remoteUser": "node",
+  "runArgs": [
+    "--cap-add=NET_ADMIN",
+    "--security-opt=no-new-privileges:true"
+  ],
+  "containerEnv": {
+    "ENABLE_FIREWALL": "true",
+    "AGENT_CLI": "copilot",
+    "ADDITIONAL_ALLOWED_DOMAINS": "${localEnv:ADDITIONAL_ALLOWED_DOMAINS:}",
+    "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN:}"
+  },
+  "mounts": [
+    "source=agent-commandhistory,target=/commandhistory,type=volume",
+    "source=copilot-config,target=/home/node/.config,type=volume"
+  ],
+  "postCreateCommand": "/usr/local/bin/post-create.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "remote.autoForwardPorts": false
+      },
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "eamodio.gitlens"
+      ]
+    }
+  }
+}

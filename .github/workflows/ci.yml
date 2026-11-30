@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint scripts, Dockerfile, and configs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: |
+          shellcheck -S warning \
+            .devcontainer/entrypoint.sh \
+            .devcontainer/init-firewall.sh \
+            .devcontainer/post-create.sh \
+            switch-agent.sh
+
+      - name: Validate devcontainer.json files
+        run: |
+          for f in .devcontainer/devcontainer.json .devcontainer/*/devcontainer.json; do
+            echo "Validating $f"
+            jq empty "$f"
+          done
+
+      - name: Validate docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Hadolint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: .devcontainer/Dockerfile
+          failure-threshold: error
+
+  smoke-test:
+    name: Build and verify firewall & privilege drop
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image (gemini profile)
+        run: |
+          docker build \
+            --build-arg AGENT_CLI=gemini \
+            -t agent-sandbox:ci \
+            -f .devcontainer/Dockerfile \
+            .devcontainer
+
+      - name: Verify runtime isolation & firewall
+        run: |
+          CID=$(docker run -d --rm \
+            --init \
+            --cap-drop=ALL \
+            --cap-add=NET_ADMIN \
+            --cap-add=NET_BIND_SERVICE \
+            --cap-add=SETUID \
+            --cap-add=SETGID \
+            --cap-add=SETPCAP \
+            --security-opt=no-new-privileges:true \
+            -e ENABLE_FIREWALL=true \
+            -e AGENT_CLI=gemini \
+            agent-sandbox:ci)
+          trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+
+          # Wait for firewall initialization to finish
+          for i in $(seq 1 30); do
+            if docker logs "$CID" 2>&1 | grep -q "DevContainer firewall active!"; then
+              break
+            fi
+            sleep 1
+          done
+          docker logs "$CID"
+
+          # 1. Verify container is running and sleep process is owned by node (not root)
+          docker exec -u node "$CID" sh -c 'test "$(id -u)" -eq 1000'
+          SLEEP_UID=$(docker exec -u node "$CID" ps -o uid= -C sleep | tr -d ' ')
+          test "$SLEEP_UID" = "1000"
+
+          # 2. Verify all capabilities were permanently dropped and NoNewPrivs is enforced on sleep
+          SLEEP_PID=$(docker exec -u node "$CID" pgrep -x sleep | head -n1)
+          docker exec -u node "$CID" grep -E '^(Cap(Eff|Prm|Inh|Bnd|Amb)|NoNewPrivs):' "/proc/$SLEEP_PID/status"
+          docker exec -u node "$CID" grep -q '^CapBnd:[[:space:]]*0000000000000000$' "/proc/$SLEEP_PID/status"
+          docker exec -u node "$CID" grep -q '^CapEff:[[:space:]]*0000000000000000$' "/proc/$SLEEP_PID/status"
+          docker exec -u node "$CID" grep -q '^NoNewPrivs:[[:space:]]*1$' "/proc/$SLEEP_PID/status"
+
+          # 3. Verify /etc/resolv.conf routes exclusively to local dnsmasq
+          docker exec -u node "$CID" grep -qx 'nameserver 127.0.0.1' /etc/resolv.conf
+
+          # 4. Verify git hook protection is set system-wide
+          HOOKS_PATH=$(docker exec -u node "$CID" git config --system core.hooksPath)
+          test "$HOOKS_PATH" = "/dev/null"
+
+          # 5. Verify disallowed domain is blocked
+          if docker exec -u node "$CID" curl -fsS --max-time 5 https://example.com >/dev/null 2>&1; then
+            echo "FAIL: Disallowed domain example.com was reachable!" >&2
+            exit 1
+          fi
+
+          # 6. Verify cloud metadata / link-local IP is blocked
+          if docker exec -u node "$CID" curl -fsS --max-time 3 http://169.254.169.254/ >/dev/null 2>&1; then
+            echo "FAIL: Link-local metadata IP was reachable!" >&2
+            exit 1
+          fi
+
+          # 7. Verify allowed domain (api.github.com) is reachable
+          docker exec -u node "$CID" curl -fsS --max-time 10 -o /dev/null https://api.github.com
+          echo "All smoke tests passed!"
