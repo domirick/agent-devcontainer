@@ -12,6 +12,7 @@ ARG OPENCODE_CLI_VERSION=1.19.6
 ARG CLAUDE_CLI_VERSION=2.1.332
 
 # 1. Install base utilities and network/security packages (Minimalist)
+# hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
@@ -70,6 +71,8 @@ RUN case "$AGENT_CLI" in \
     npm cache clean --force
 
 # 7. Install secure system scripts & system-wide git hardening (owned by root:root, immutable by node user)
+# Entrypoint starts as root only to initialize iptables/dnsmasq, then drops all caps and execs 'node' via setpriv.
+# hadolint ignore=DL3002
 USER root
 
 RUN git config --system core.hooksPath /dev/null \
