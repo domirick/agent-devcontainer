@@ -159,6 +159,7 @@ cat << 'EOF' > "$DNSMASQ_CONF"
 port=53
 listen-address=127.0.0.1
 bind-interfaces
+pid-file=
 server=1.1.1.1
 server=8.8.8.8
 domain-needed
