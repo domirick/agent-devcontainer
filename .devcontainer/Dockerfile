@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim
+FROM node:24-trixie-slim
 
 ARG AGENT_CLI=gemini
 ENV AGENT_CLI=${AGENT_CLI}

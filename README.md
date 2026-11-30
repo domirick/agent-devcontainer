@@ -219,7 +219,7 @@ Many standard community agent devcontainers lack defense-in-depth protections. T
 ```
 agent-devcontainer/
 ├── .devcontainer/
-│   ├── Dockerfile                 # Hardened Node 22 base image
+│   ├── Dockerfile                 # Hardened Node 24 base image
 │   ├── devcontainer.json          # Active devcontainer configuration
 │   ├── entrypoint.sh              # Container startup & privilege drop
 │   ├── init-firewall.sh           # Dynamic iptables + ipset firewall
